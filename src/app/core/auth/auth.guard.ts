@@ -15,6 +15,20 @@ export const authGuard: CanMatchFn = async () => {
   }
 };
 
+/**
+ * `/espiar`: the city without signing in, to look around. Someone already
+ * signed in gets the full city instead.
+ */
+export const peekGuard: CanMatchFn = async () => {
+  if (isPlatformServer(inject(PLATFORM_ID))) return true;
+  const router = inject(Router);
+  try {
+    return (await inject(AuthService).ensureSession()) ? router.createUrlTree(['/city']) : true;
+  } catch {
+    return true; // the city page itself says the API is unreachable
+  }
+};
+
 /** `/login` sends someone already signed in straight to the city. */
 export const guestGuard: CanMatchFn = async () => {
   if (isPlatformServer(inject(PLATFORM_ID))) return true; // prerendered at build time

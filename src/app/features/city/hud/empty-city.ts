@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { AuthService } from '../../../core/auth/auth.service';
 import { CityUiState } from '../data/city-ui.state';
 
 /** The very first visit: an empty island waiting for its first occupant. */
@@ -17,13 +18,23 @@ import { CityUiState } from '../data/city-ui.state';
         Escolha um repositório seu: ele vira o primeiro imóvel da ilha, e as ruas nascem ao redor
         dele. Commits, colaboradores, estrelas e forks reais decidem o que será construído.
       </p>
-      <button
-        type="button"
-        class="mt-5 w-full rounded-2xl bg-ink px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#0b121b] primary"
-        (click)="ui.pickerOpen.set(true)"
-      >
-        Escolher um dos meus repositórios
-      </button>
+      @if (auth.isSignedIn()) {
+        <button
+          type="button"
+          class="mt-5 w-full rounded-2xl bg-ink px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#0b121b] primary"
+          (click)="ui.pickerOpen.set(true)"
+        >
+          Escolher um dos meus repositórios
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="mt-5 w-full rounded-2xl bg-ink px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#0b121b] primary"
+          (click)="auth.signIn()"
+        >
+          Entrar com GitHub para construir
+        </button>
+      }
     </section>
   `,
   styles: `
@@ -35,4 +46,5 @@ import { CityUiState } from '../data/city-ui.state';
 })
 export class EmptyCity {
   protected readonly ui = inject(CityUiState);
+  protected readonly auth = inject(AuthService);
 }

@@ -9,7 +9,7 @@ import {
   type Route,
   type UrlSegment,
 } from '@angular/router';
-import { authGuard, guestGuard } from './auth.guard';
+import { authGuard, guestGuard, peekGuard } from './auth.guard';
 import { AuthService } from './auth.service';
 
 describe('auth guards', () => {
@@ -60,6 +60,23 @@ describe('auth guards', () => {
     await first;
     const tree = (await run(guestGuard)) as UrlTree;
     http.expectNone('/api/auth/me');
+    expect(TestBed.inject(Router).serializeUrl(tree)).toBe('/city');
+  });
+
+  it('lets a visitor without a session peek at the city', async () => {
+    const result = run(peekGuard);
+    http
+      .expectOne('/api/auth/me')
+      .flush({ message: 'missing_credentials' }, { status: 401, statusText: 'Unauthorized' });
+    expect(await result).toBe(true);
+  });
+
+  it('gives a signed-in user the full city instead of the peek', async () => {
+    const result = run(peekGuard);
+    http
+      .expectOne('/api/auth/me')
+      .flush({ id: 1, githubId: 2, username: 'ana', displayName: null, avatarUrl: null });
+    const tree = (await result) as UrlTree;
     expect(TestBed.inject(Router).serializeUrl(tree)).toBe('/city');
   });
 });

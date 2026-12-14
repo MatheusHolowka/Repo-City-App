@@ -128,6 +128,14 @@ const CONNECTION_LABEL = {
             </div>
           }
         </div>
+      } @else {
+        <button
+          type="button"
+          class="glass rounded-full px-4 py-2.5 text-sm font-semibold"
+          (click)="auth.signIn()"
+        >
+          Entrar com GitHub
+        </button>
       }
     </div>
   `,
