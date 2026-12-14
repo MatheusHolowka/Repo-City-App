@@ -114,8 +114,21 @@ export interface Census {
   }[];
 }
 
+/** A crater where a demolished plot stood, until a new building takes its cell. */
+export interface Ruin {
+  id: number;
+  fullName: string;
+  builderUsername: string;
+  primaryLanguage: string | null;
+  primaryLanguageColor: string | null;
+  tier: string;
+  grid: { x: number; y: number };
+  demolishedAt: string;
+}
+
 export interface CitySnapshot {
   plots: Plot[];
+  ruins: Ruin[];
   census: Census;
 }
 
@@ -140,7 +153,8 @@ export interface GithubRepoListItem {
 /** What the scene should play, in order, as the live stream reports it. */
 export type CityChange =
   | { kind: 'plot'; reason: 'created' | 'synced'; plot: Plot }
-  | { kind: 'removed'; plotId: number }
+  /** `ruin` is the crater it leaves; null when the user's own request removed it before the stream said. */
+  | { kind: 'removed'; plotId: number; ruin: Ruin | null }
   | { kind: 'activity'; event: CityEvent };
 
 export type CityTheme = 'day' | 'sunset' | 'night';

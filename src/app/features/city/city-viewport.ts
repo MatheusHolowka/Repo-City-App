@@ -71,9 +71,13 @@ export class CityViewport {
         return;
       }
       // The current city first, then every change as it streams in.
-      if (this.store.loaded()) engine.setPlots(this.store.plots());
+      if (this.store.loaded()) engine.setPlots(this.store.plots(), this.store.ruins());
       subscription = this.store.updates.subscribe((update) =>
-        update.kind === 'snapshot' ? engine.setPlots(update.plots) : engine.apply(update),
+        update.kind === 'snapshot'
+          ? engine.setPlots(update.plots, update.ruins)
+          : update.kind === 'ruin'
+            ? engine.addRuin(update.ruin)
+            : engine.apply(update),
       );
       this.engine.set(engine);
       this.status.set('ready');

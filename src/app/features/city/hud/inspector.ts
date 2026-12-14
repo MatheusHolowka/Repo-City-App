@@ -568,7 +568,8 @@ export class Inspector {
     try {
       await this.api.deletePlot(id);
       this.confirmDialog().nativeElement.close();
-      this.store.applyLocal({ kind: 'removed', plotId: id });
+      // The crater comes with the stream's echo.
+      this.store.applyLocal({ kind: 'removed', plotId: id, ruin: null });
     } catch (error) {
       this.confirmDialog().nativeElement.close();
       this.message.set(readApiError(error).message);
