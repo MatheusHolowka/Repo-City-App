@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
+import { siGithub } from 'simple-icons';
 import { readApiError } from '../../../core/api/api-error';
 import { CityApiService } from '../data/city-api.service';
 import { TIER_LABELS, TIER_ORDER, type Plot } from '../data/city.models';
@@ -106,8 +107,43 @@ const VITALITY = {
             <p class="text-sm leading-relaxed opacity-90">{{ p.description }}</p>
           }
 
+          <!-- On GitHub: the repository, and the person who built it here -->
+          <nav class="mt-4 grid grid-cols-2 gap-2" aria-label="Abrir no GitHub">
+            <a
+              [href]="p.htmlUrl"
+              target="_blank"
+              rel="noopener"
+              class="inside-button flex min-w-0 items-center justify-center gap-2 rounded-xl border border-black/15 px-3 py-2.5 text-sm font-semibold transition hover:bg-black/5"
+            >
+              <svg viewBox="0 0 24 24" class="size-4 shrink-0 fill-current" aria-hidden="true">
+                <path [attr.d]="githubPath" />
+              </svg>
+              <span class="truncate">Repositório</span>
+              <span class="sr-only">&ngsp;(abre em nova aba)</span>
+            </a>
+            <a
+              [href]="'https://github.com/' + p.owner.username"
+              target="_blank"
+              rel="noopener"
+              class="inside-button flex min-w-0 items-center justify-center gap-2 rounded-xl border border-black/15 px-3 py-2.5 text-sm font-semibold transition hover:bg-black/5"
+              [title]="'Perfil de ' + p.owner.username + ' no GitHub'"
+            >
+              @if (ownerAvatar(); as src) {
+                <img
+                  [src]="src"
+                  alt=""
+                  width="20"
+                  height="20"
+                  class="size-5 shrink-0 rounded-full"
+                />
+              }
+              <span class="truncate">Perfil</span>
+              <span class="sr-only">&ngsp;de {{ p.owner.username }} (abre em nova aba)</span>
+            </a>
+          </nav>
+
           <!-- Inside view -->
-          <section class="mt-4" aria-labelledby="inside-title">
+          <section class="mt-2" aria-labelledby="inside-title">
             <button
               type="button"
               class="flex w-full items-center justify-center gap-2 rounded-xl border border-black/15 px-3 py-2.5 text-sm font-semibold transition hover:bg-black/5 inside-button"
@@ -451,6 +487,7 @@ export class Inspector {
     const floors = this.insidePlan().floors;
     return `${floors.length === 1 ? '1 andar' : `${floors.length} andares`}: ${floors.map((f) => f.label).join(' · ')}`;
   });
+  protected readonly githubPath = siGithub.path;
   protected readonly ownerAvatar = computed(() => avatar(this.plot().owner.avatarUrl, 80));
   protected readonly languageLogo = computed(() => languageIcon(this.plot().primaryLanguage));
   /** The logo in its brand color; a near-black brand follows the text color, to show on dark glass. */
