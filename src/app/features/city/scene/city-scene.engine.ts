@@ -47,12 +47,15 @@ import { SharedMaterials } from './materials';
 import { collaborationLinks, type CollaborationLink } from './collaboration';
 import { Terrain } from './terrain';
 import { XrayLayer } from './xray';
+import { facingToward, type InteriorModel } from './interiors';
 import { THEMES, blendThemes, type ThemeParams } from './themes';
 import { ease, Tweens } from './tween';
 
 export interface SceneCallbacks {
   hover(plotId: number | null): void;
   select(plotId: number | null): void;
+  /** A click on the building that is already selected. */
+  activate(plotId: number): void;
 }
 
 export interface SceneOptions {
@@ -94,6 +97,11 @@ export class CitySceneEngine {
   private readonly label = hoverLabel();
   private readonly xray = new XrayLayer();
   private xrayOn = false;
+  private interiorLot: Lot | null = null;
+  /** Pixels covered by a side panel on the right: the view centers on what is left. */
+  private rightInset = 0;
+  private insetTween: { cancel(): void } | null = null;
+  private interiorReveal: { cancel(): void } | null = null;
   private readonly resizeObserver: ResizeObserver;
   private readonly host: SequenceHost;
 
@@ -234,6 +242,28 @@ export class CitySceneEngine {
     return this.refreshXray();
   }
 
+  /** A panel now covers `px` on the right: slide the view's center left of it. */
+  setRightInset(px: number): void {
+    const from = this.rightInset;
+    this.insetTween?.cancel();
+    if (this.options.reducedMotion) {
+      this.rightInset = px;
+      this.applyInset();
+      return;
+    }
+    this.insetTween = this.tweens.run({ duration: 0.6, easing: ease.inOutCubic }, (k) => {
+      this.rightInset = from + (px - from) * k;
+      this.applyInset();
+    });
+  }
+
+  private applyInset(): void {
+    const { clientWidth: w, clientHeight: h } = this.container;
+    if (!w || !h) return;
+    if (this.rightInset < 1) this.camera.clearViewOffset();
+    else this.camera.setViewOffset(w, h, this.rightInset / 2, 0, w, h);
+  }
+
   /** Cartão-postal framing: a slow orbit around the island. */
   setAutoRotate(on: boolean): void {
     this.controls.autoRotate = on && !this.options.reducedMotion;
@@ -262,9 +292,17 @@ export class CitySceneEngine {
     return copy;
   }
 
+  /** Translucent buildings: all of them under the Raio-X, the neighbors while inside one. */
+  private refreshGhosts(): void {
+    for (const lot of this.lots.values()) {
+      const ghost = this.xrayOn || (this.interiorLot !== null && lot !== this.interiorLot);
+      lot.setGhost(ghost ? this.xray.ghost : null);
+    }
+  }
+
   private refreshXray(): CollaborationLink[] {
     const links = this.xrayOn ? collaborationLinks([...this.lots.values()].map((l) => l.plot)) : [];
-    for (const lot of this.lots.values()) lot.setGhost(this.xrayOn ? this.xray.ghost : null);
+    this.refreshGhosts();
     this.xray.build(links, this.lots);
     this.xray.setVisible(this.xrayOn);
     return links;
@@ -296,6 +334,53 @@ export class CitySceneEngine {
       this.theme = blendThemes(from, to, k);
       this.applyTheme(this.theme);
     });
+  }
+
+  /**
+   * Shows one building from the inside (an exploded dollhouse whose open
+   * corner faces the camera), or puts every building back (null).
+   */
+  setInterior(plotId: number | null): void {
+    const next = plotId === null ? null : (this.lots.get(plotId) ?? null);
+    if (next === this.interiorLot) return;
+    this.interiorReveal?.cancel();
+    this.interiorLot?.closeInterior();
+    this.interiorLot = next;
+    this.refreshGhosts();
+    if (!next) {
+      const selected = this.selected === null ? null : this.lots.get(this.selected);
+      if (selected) this.flyTo(selected);
+      return;
+    }
+    const toCamera = this.camera.position.clone().sub(next.root.position);
+    const model = next.openInterior(facingToward(toCamera.x, toCamera.z));
+    this.revealInterior(model);
+    const target = next.root.position.clone().add(new Vector3(0, model.height * 0.42, 0));
+    const distance = Math.max(46, model.height * 1.45 + 34);
+    const direction = toCamera.setY(0).normalize();
+    if (direction.lengthSq() < 0.01) direction.set(0.7, 0, 0.7);
+    const position = target
+      .clone()
+      .add(direction.multiplyScalar(distance * 0.78))
+      .add(new Vector3(0, distance * 0.52, 0));
+    this.moveCamera(target, position, 1.2);
+  }
+
+  /** Floors drop into place one after another. */
+  private revealInterior(model: InteriorModel): void {
+    if (this.options.reducedMotion) return;
+    const stagger = 0.16;
+    const each = 0.55;
+    const total = each + stagger * (model.trays.length - 1);
+    const step = (k: number) => {
+      model.trays.forEach((tray, i) => {
+        const local = Math.min(1, Math.max(0, (k * total - i * stagger) / each));
+        tray.scale.setScalar(Math.max(0.001, ease.outBack(local)));
+        tray.position.y = (1 - local) * 5;
+      });
+    };
+    step(0);
+    this.interiorReveal = this.tweens.run({ duration: total, easing: ease.linear }, step);
   }
 
   /** Selection from outside (HUD, list): highlight and fly to it. */
@@ -366,6 +451,11 @@ export class CitySceneEngine {
       return;
     }
 
+    if (existing.interiorOpen) {
+      // Seen from inside: redraw in place, without the outside animations.
+      existing.build(plot, now);
+      return;
+    }
     const before = existing.plot;
     const upgraded = TIER_ORDER.indexOf(plot.tier) > TIER_ORDER.indexOf(before.tier);
     if (upgraded) {
@@ -501,6 +591,10 @@ export class CitySceneEngine {
 
   private removeLot(id: number, lot: Lot, animate: boolean): void {
     this.lots.delete(id);
+    if (this.interiorLot === lot) {
+      this.interiorReveal?.cancel();
+      this.interiorLot = null;
+    }
     if (this.hovered === id) this.setHovered(null);
     if (this.selected === id) this.selected = null;
     const finish = () => {
@@ -645,6 +739,7 @@ export class CitySceneEngine {
     if (!w || !h) return;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.applyInset();
     this.renderer.setSize(w, h, false);
     this.composer.setSize(w, h);
     this.bloom.resolution.set(w / 2, h / 2);
@@ -667,6 +762,10 @@ export class CitySceneEngine {
     this.pointerDown = null;
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return; // it was a drag
     const id = this.pick(e);
+    if (id !== null && id === this.selected) {
+      this.options.callbacks.activate(id);
+      return;
+    }
     this.selected = id;
     if (id !== null) {
       const lot = this.lots.get(id);

@@ -15,6 +15,8 @@ import { CityApiService } from '../data/city-api.service';
 import { TIER_LABELS, TIER_ORDER, type Plot } from '../data/city.models';
 import { CityStore } from '../data/city.store';
 import { vitalityOf } from '../scene/vitality';
+import { interiorPlan } from '../scene/interior-plan';
+import { CityUiState } from '../data/city-ui.state';
 import { EVENT_META, avatar, compactNumber, relativeTime } from './format';
 
 const VITALITY = {
@@ -94,6 +96,47 @@ const VITALITY = {
         @if (p.description) {
           <p class="text-sm leading-relaxed opacity-90">{{ p.description }}</p>
         }
+
+        <!-- Inside view -->
+        <section aria-labelledby="inside-title">
+          <button
+            type="button"
+            class="flex w-full items-center justify-center gap-2 rounded-xl border border-black/15 px-3 py-2.5 text-sm font-semibold transition hover:bg-black/5 inside-button"
+            [attr.aria-pressed]="inside()"
+            (click)="ui.toggleInterior(p.id)"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              class="size-4 fill-none stroke-current stroke-2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 10.5 12 4l9 6.5V20H3z" />
+              <path d="M9 20v-6h6v6" />
+            </svg>
+            {{ inside() ? 'Ver por fora' : 'Ver por dentro' }}
+          </button>
+          <p class="mt-1.5 text-center text-xs opacity-80">
+            Dica: clique de novo no prédio para entrar ou sair.
+          </p>
+          @if (inside()) {
+            <h3 id="inside-title" class="mt-4 text-xs font-bold tracking-wide uppercase opacity-80">
+              Lá dentro
+            </h3>
+            <p class="mt-1 text-xs opacity-85">{{ floorsText() }}</p>
+            <ul class="mt-2 space-y-1.5 text-sm">
+              @for (fact of insidePlan().facts; track fact.label) {
+                <li>
+                  <strong class="font-semibold">{{ fact.label }}</strong>
+                  <span class="block text-xs opacity-80">{{ fact.source }}</span>
+                </li>
+              }
+            </ul>
+          } @else {
+            <h3 id="inside-title" class="sr-only">Interior</h3>
+          }
+        </section>
 
         <!-- Score and progress -->
         <section aria-labelledby="score-title">
@@ -336,6 +379,9 @@ const VITALITY = {
     :host-context([data-hud='dark']) .weight-bar {
       background: #eef2fb;
     }
+    :host-context([data-hud='dark']) .inside-button {
+      border-color: rgb(255 255 255 / 0.25);
+    }
     :host-context([data-hud='dark']) .sync-button {
       background: #eef2fb;
       color: #0d1328;
@@ -349,6 +395,7 @@ const VITALITY = {
 export class Inspector {
   private readonly api = inject(CityApiService);
   private readonly store = inject(CityStore);
+  protected readonly ui = inject(CityUiState);
 
   readonly plot = input.required<Plot>();
   readonly now = input.required<number>();
@@ -375,6 +422,14 @@ export class Inspector {
     this.plot().progress.nextTier ? Math.round(this.plot().progress.progressToNext * 100) : 100,
   );
   protected readonly vitality = computed(() => VITALITY[vitalityOf(this.plot(), this.now())]);
+  protected readonly inside = computed(() => this.ui.interiorPlotId() === this.plot().id);
+  protected readonly insidePlan = computed(() =>
+    interiorPlan(this.plot(), vitalityOf(this.plot(), this.now())),
+  );
+  protected readonly floorsText = computed(() => {
+    const floors = this.insidePlan().floors;
+    return `${floors.length === 1 ? '1 andar' : `${floors.length} andares`}: ${floors.map((f) => f.label).join(' · ')}`;
+  });
   protected readonly ownerAvatar = computed(() => avatar(this.plot().owner.avatarUrl, 80));
   protected readonly metrics = computed(() => {
     const m = this.plot().metrics;

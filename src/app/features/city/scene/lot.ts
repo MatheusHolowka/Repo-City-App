@@ -18,6 +18,8 @@ import { buildTier, lotSurface, type BuildingShape } from './buildings/tiers';
 import type { Vitality } from './themes';
 import { propsOf, vitalityOf } from './vitality';
 import { ghostLot } from './xray';
+import { interiorPlan } from './interior-plan';
+import { buildInterior, type InteriorModel } from './interiors';
 
 const HIT_MATERIAL = new MeshBasicMaterial({ visible: false });
 const STREET_TREES = ['#5f8f4e', '#6e9f59', '#4f7d45'];
@@ -44,6 +46,8 @@ export class Lot {
   /** The building alone, so animations can grow or swap it. */
   readonly building = new Group();
   readonly props = new Group();
+  /** The cut-away interior, built only while it is open. */
+  readonly interior = new Group();
   readonly hit: Mesh;
   shape: BuildingShape = { height: 4, cx: 0, cz: 0, w: 6, d: 6, topY: 4 };
   vitality: Vitality = 'dormant';
@@ -51,6 +55,8 @@ export class Lot {
   private key = '';
   /** The X-ray material while the Raio-X is on. */
   private ghost: Material | null = null;
+  /** Quarter turn of the open interior, or null when it is closed. */
+  private interiorFacing: number | null = null;
   private animated: Animated[] = [];
   private disposeProps: () => void = () => undefined;
 
@@ -64,7 +70,7 @@ export class Lot {
     this.root.userData['plotId'] = plot.id;
     this.hit = new Mesh(new BoxGeometry(BLOCK, 1, BLOCK), HIT_MATERIAL);
     this.hit.userData['plotId'] = plot.id;
-    this.root.add(this.base, this.building, this.props, this.hit);
+    this.root.add(this.base, this.building, this.props, this.interior, this.hit);
   }
 
   get id(): number {
@@ -129,9 +135,55 @@ export class Lot {
     this.disposeProps = moving.dispose;
     for (const a of this.animated) this.props.add(a.object);
 
-    this.hit.scale.y = this.shape.height;
-    this.hit.position.y = this.shape.height / 2;
+    this.fitHit(this.shape.height);
     if (this.ghost) ghostLot(this, this.ghost);
+    if (this.interiorFacing !== null) this.drawInterior();
+  }
+
+  get interiorOpen(): boolean {
+    return this.interiorFacing !== null;
+  }
+
+  /** Swaps the building for its cut-away interior; returns it for the reveal. */
+  openInterior(facing: number): InteriorModel {
+    this.interiorFacing = facing;
+    return this.drawInterior();
+  }
+
+  closeInterior(): void {
+    this.interiorFacing = null;
+    this.clearInterior();
+    this.building.visible = true;
+    this.props.visible = true;
+    this.base.visible = true;
+    this.fitHit(this.shape.height);
+  }
+
+  private drawInterior(): InteriorModel {
+    this.clearInterior();
+    const model = buildInterior(interiorPlan(this.plot, this.vitality), {
+      random: rng(this.plot.githubRepoId ^ 0x51ab),
+      accent: accentFrom(this.plot.primaryLanguageColor),
+      lit: this.vitality !== 'dormant',
+      slots: this.materials.slots(this.vitality),
+    });
+    model.root.rotation.y = this.interiorFacing ?? 0;
+    this.interior.add(model.root);
+    this.building.visible = false;
+    this.props.visible = false;
+    this.base.visible = false;
+    this.fitHit(Math.max(this.shape.height, model.height));
+    return model;
+  }
+
+  private clearInterior(): void {
+    disposeModel(this.interior);
+    this.interior.clear();
+  }
+
+  private fitHit(height: number): void {
+    this.hit.scale.y = height;
+    this.hit.position.y = height / 2;
   }
 
   /** Raio-X on (a material) or off (null); survives rebuilds. */
@@ -145,6 +197,8 @@ export class Lot {
     const next = vitalityOf(this.plot, now);
     if (next === this.vitality) return;
     this.vitality = next;
+    // Inside, people come and go with the commits.
+    if (this.interiorFacing !== null) this.drawInterior();
     const material = this.materials.windows[next];
     this.root.traverse((o) => {
       if (!(o instanceof Mesh) || o.userData['slot'] !== 'window') return;
@@ -168,6 +222,7 @@ export class Lot {
 
   dispose(): void {
     this.clear();
+    this.clearInterior();
     this.hit.geometry.dispose();
   }
 

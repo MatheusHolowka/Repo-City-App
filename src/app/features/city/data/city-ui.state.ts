@@ -12,6 +12,12 @@ export class CityUiState {
   readonly xray = signal(false);
   /** Cartão-postal: HUD hidden, framing the shot. */
   readonly postcard = signal(false);
+  /** The building shown cut away, from the inside (only while it is selected). */
+  readonly interiorPlotId = signal<number | null>(null);
+
+  toggleInterior(plotId: number): void {
+    this.interiorPlotId.update((current) => (current === plotId ? null : plotId));
+  }
 
   togglePanel(panel: SidePanel): void {
     this.panel.update((current) => (current === panel ? null : panel));

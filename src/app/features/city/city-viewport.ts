@@ -1,5 +1,6 @@
 import {
   Component,
+  DOCUMENT,
   DestroyRef,
   ElementRef,
   PLATFORM_ID,
@@ -36,6 +37,7 @@ import type { CitySceneEngine } from './scene/city-scene.engine';
 export class CityViewport {
   private readonly store = inject(CityStore);
   private readonly ui = inject(CityUiState);
+  private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly engine = signal<CitySceneEngine | null>(null);
 
@@ -61,6 +63,7 @@ export class CityViewport {
           callbacks: {
             hover: (id) => this.hovered.emit(id),
             select: (id) => this.store.select(id),
+            activate: (id) => this.ui.toggleInterior(id),
           },
         });
       } catch {
@@ -85,6 +88,18 @@ export class CityViewport {
       this.engine()?.select(selected);
     });
     effect(() => {
+      // Inside only while that building is the selected one.
+      const selected = this.store.selectedPlotId();
+      const inside = this.ui.interiorPlotId();
+      this.engine()?.setInterior(inside !== null && inside === selected ? inside : null);
+    });
+    effect(() => {
+      // The inspector covers the right side on wider screens (24rem + margins).
+      const open = this.store.selectedPlotId() !== null && !this.ui.postcard();
+      const wide = this.document.defaultView?.matchMedia('(min-width: 640px)').matches ?? false;
+      this.engine()?.setRightInset(open && wide ? 416 : 0);
+    });
+    effect(() => {
       const on = this.ui.xray();
       this.engine()?.setXray(on);
     });
@@ -107,6 +122,7 @@ export class CityViewport {
 
   /** Back to the whole-island view. */
   home(): void {
+    this.ui.interiorPlotId.set(null);
     this.store.select(null);
     this.engine()?.home();
   }
