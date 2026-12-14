@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { AuthService } from '../../core/auth/auth.service';
 import { CityAudioService } from './city-audio.service';
 import { CityViewport } from './city-viewport';
 import { CityStore } from './data/city.store';
@@ -22,7 +23,11 @@ import { SideDock } from './hud/side-dock';
 import { TopBar } from './hud/top-bar';
 import { XrayLegend } from './hud/xray-legend';
 
-/** `/city`: the shared 3D city and its HUD. Rendered in the browser only. */
+/**
+ * `/city` and `/espiar`: the shared 3D city and its HUD. A visitor who is
+ * only peeking sees everything, and is offered to sign in where building
+ * would be. Rendered in the browser only.
+ */
 @Component({
   selector: 'app-city-page',
   imports: [
@@ -140,19 +145,31 @@ import { XrayLegend } from './hud/xray-legend';
               >
                 Ver a ilha inteira
               </button>
-              <button
-                type="button"
-                class="rounded-full bg-clay px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:brightness-95 build"
-                (click)="ui.pickerOpen.set(true)"
-              >
-                + Construir repositório
-              </button>
+              @if (auth.isSignedIn()) {
+                <button
+                  type="button"
+                  class="rounded-full bg-clay px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:brightness-95 build"
+                  (click)="ui.pickerOpen.set(true)"
+                >
+                  + Construir repositório
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="rounded-full bg-clay px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:brightness-95 build"
+                  (click)="auth.signIn()"
+                >
+                  Entrar para construir
+                </button>
+              }
             </div>
           </div>
         }
       }
 
-      <app-repo-picker />
+      @if (auth.isSignedIn()) {
+        <app-repo-picker />
+      }
     </main>
   `,
   styles: `
@@ -170,6 +187,7 @@ import { XrayLegend } from './hud/xray-legend';
 export class CityPage {
   protected readonly store = inject(CityStore);
   protected readonly ui = inject(CityUiState);
+  protected readonly auth = inject(AuthService);
   private readonly audio = inject(CityAudioService);
   protected readonly viewport = viewChild.required(CityViewport);
   protected readonly now = signal(0);

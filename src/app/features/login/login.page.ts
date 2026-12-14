@@ -1,4 +1,5 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 
 const ERRORS: Record<string, string> = {
@@ -9,6 +10,7 @@ const ERRORS: Record<string, string> = {
 
 @Component({
   selector: 'app-login-page',
+  imports: [RouterLink],
   host: { class: 'relative block min-h-dvh overflow-hidden bg-[#e9eee8]' },
   styles: `
     .island {
@@ -82,6 +84,14 @@ const ERRORS: Record<string, string> = {
         </button>
         <p class="mt-4 text-sm text-ink-muted">
           Pedimos só leitura do seu perfil. Seu token fica criptografado no servidor.
+        </p>
+        <p class="mt-6 text-sm text-ink-soft">
+          Só quer dar uma olhada?
+          <a
+            routerLink="/espiar"
+            class="font-semibold text-ink underline decoration-clay decoration-2 underline-offset-4 hover:decoration-ink"
+            >Espiar a cidade sem entrar</a
+          >
         </p>
       </section>
 
