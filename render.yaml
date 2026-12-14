@@ -11,6 +11,7 @@ services:
     name: repocity-api
     runtime: node
     plan: free
+    region: virginia # closest free region to the Turso database in São Paulo
     repo: https://github.com/MatheusHolowka/Repo-City-Api
     branch: main
     buildCommand: npm ci --include=dev && npm run build
@@ -43,6 +44,7 @@ services:
     name: repocity
     runtime: node
     plan: free
+    region: virginia # closest free region to the Turso database in São Paulo
     repo: https://github.com/MatheusHolowka/Repo-City-App
     branch: main
     buildCommand: npm ci --include=dev && npm run build
