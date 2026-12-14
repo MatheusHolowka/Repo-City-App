@@ -1,0 +1,55 @@
+# Render Blueprint for RepoCity: two free web services and no paid disk.
+# The database lives in Turso (hosted libSQL, free plan), so deploys and
+# restarts lose nothing. The app forwards /api to the API, so the browser
+# sees a single origin and the __Host- session cookie works as in development.
+#
+# Variables marked `sync: false` are asked for once, in the Render dashboard,
+# when the Blueprint is created. They are never stored in this file.
+# Step by step: DEPLOY.md.
+services:
+  - type: web
+    name: repocity-api
+    runtime: node
+    plan: free
+    repo: https://github.com/MatheusHolowka/Repo-City-Api
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: '24'
+      # Public origin of the app service, e.g. https://repocity.onrender.com
+      - key: FRONTEND_URL
+        sync: false
+      # Turso: libsql://<database>-<user>.turso.io and its token
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_AUTH_TOKEN
+        sync: false
+      # GitHub OAuth App for production; callback: <FRONTEND_URL>/api/auth/github/callback
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_CALLBACK_URL
+        sync: false
+      # 32 random bytes, base64: a new key, not the development one
+      - key: TOKEN_ENCRYPTION_KEY
+        sync: false
+
+  - type: web
+    name: repocity
+    runtime: node
+    plan: free
+    repo: https://github.com/MatheusHolowka/Repo-City-App
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node dist/app/server/server.mjs
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      # Public origin of the API service, e.g. https://repocity-api.onrender.com
+      - key: API_ORIGIN
+        sync: false

@@ -6,23 +6,32 @@ import {
 } from '@angular/ssr/node';
 import express from 'express';
 import { join } from 'node:path';
+import { createApiProxy } from './api-proxy';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
 const app = express();
-const angularApp = new AngularNodeAppEngine();
 
 /**
- * Example Express Rest API endpoints can be defined here.
- * Uncomment and define endpoints as necessary.
- *
- * Example:
- * ```ts
- * app.get('/api/{*splat}', (req, res) => {
- *   // Handle API request
- * });
- * ```
+ * Hosts this server answers for, against Host-header SSRF: NG_ALLOWED_HOSTS
+ * (comma-separated) plus the public hostname Render gives the service.
  */
+const allowedHosts = [
+  ...(process.env['NG_ALLOWED_HOSTS'] ?? '').split(','),
+  process.env['RENDER_EXTERNAL_HOSTNAME'] ?? '',
+]
+  .map((host) => host.trim())
+  .filter(Boolean);
+const angularApp = new AngularNodeAppEngine(allowedHosts.length ? { allowedHosts } : undefined);
+
+/**
+ * In production the API sits behind this server, at API_ORIGIN (for example
+ * https://repocity-api.onrender.com). In development `ng serve` proxies /api.
+ */
+const apiOrigin = process.env['API_ORIGIN'];
+if (apiOrigin) {
+  app.use('/api', createApiProxy(apiOrigin));
+}
 
 /**
  * Serve static files from /browser
