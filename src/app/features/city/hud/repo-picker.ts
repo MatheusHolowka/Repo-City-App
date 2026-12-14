@@ -177,7 +177,6 @@ const STATUS_LABEL: Record<Exclude<RepoStatus, 'buildable'>, string> = {
             <p class="mt-3 text-sm font-semibold text-[#a3341a]" role="alert">{{ message }}</p>
           }
         </div>
-
       </div>
     </dialog>
   `,

@@ -14,6 +14,12 @@ export type SceneUpdate = { kind: 'snapshot'; plots: Plot[] } | CityChange;
 
 const FEED_SIZE = 300;
 const THEME_KEY = 'repocity.theme';
+const CHRISTMAS_KEY = 'repocity.christmas';
+
+/** The decorations come out on their own from 1 December to Twelfth Night (6 January). */
+export function isChristmasSeason(date: Date): boolean {
+  return date.getMonth() === 11 || (date.getMonth() === 0 && date.getDate() <= 6);
+}
 const CENSUS_REFRESH_MS = 1_200;
 
 /**
@@ -43,6 +49,8 @@ export class CityStore {
   readonly loaded = signal(false);
   readonly loadError = signal<string | null>(null);
   readonly theme = signal<CityTheme>(this.readTheme());
+  /** Snow, string lights and snowmen, on top of any theme. */
+  readonly christmas = signal<boolean>(this.readChristmas());
   readonly filter = signal<OwnershipFilter>('all');
   readonly selectedPlotId = signal<number | null>(null);
 
@@ -230,6 +238,25 @@ export class CityStore {
     }
     this.loadError.set('Não foi possível carregar a cidade agora.');
     this.connection.set('offline');
+  }
+
+  setChristmas(on: boolean): void {
+    this.christmas.set(on);
+    try {
+      this.document.defaultView?.localStorage.setItem(CHRISTMAS_KEY, on ? 'on' : 'off');
+    } catch {
+      // Storage may be unavailable: the choice just isn't remembered.
+    }
+  }
+
+  private readChristmas(): boolean {
+    try {
+      const saved = this.document.defaultView?.localStorage.getItem(CHRISTMAS_KEY);
+      if (saved === 'on' || saved === 'off') return saved === 'on';
+    } catch {
+      // No storage: follow the calendar.
+    }
+    return isChristmasSeason(new Date());
   }
 
   private readTheme(): CityTheme {

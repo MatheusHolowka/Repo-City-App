@@ -49,6 +49,7 @@ import { Terrain } from './terrain';
 import { XrayLayer } from './xray';
 import { facingToward, type InteriorModel } from './interiors';
 import { THEMES, blendThemes, type ThemeParams } from './themes';
+import { ChristmasLayer } from './christmas';
 import { ease, Tweens } from './tween';
 
 export interface SceneCallbacks {
@@ -96,6 +97,7 @@ export class CitySceneEngine {
   private readonly hoverRing: Mesh<RingGeometry, SharedMaterials['ring']>;
   private readonly label = hoverLabel();
   private readonly xray = new XrayLayer();
+  private readonly christmas: ChristmasLayer;
   private xrayOn = false;
   private interiorLot: Lot | null = null;
   /** Pixels covered by a side panel on the right: the view centers on what is left. */
@@ -158,7 +160,8 @@ export class CitySceneEngine {
     this.hoverRing = new Mesh(new RingGeometry(8.6, 9.2, 4, 1), this.materials.ring);
     this.hoverRing.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
     this.hoverRing.visible = false;
-    this.scene.add(this.hoverRing, this.xray.root);
+    this.christmas = new ChristmasLayer(this.materials);
+    this.scene.add(this.hoverRing, this.xray.root, this.christmas.root);
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
@@ -227,6 +230,8 @@ export class CitySceneEngine {
     if (first) {
       this.frameCamera(this.terrain.currentRadius, false);
       void this.playCityBirth();
+      // The island rises, then the buildings pop up: light them once they stand.
+      this.christmas.markDirty(this.timer.getElapsed(), 6.5);
     }
   }
 
@@ -326,6 +331,13 @@ export class CitySceneEngine {
     }
   }
 
+  /** Christmas decorations on or off, on top of any lighting mood. */
+  setChristmas(on: boolean): void {
+    if (on === this.christmas.isEnabled) return;
+    this.christmas.setEnabled(on);
+    this.terrain.setSnow(on);
+  }
+
   setTheme(theme: CityTheme): void {
     const from = this.theme;
     const to = THEMES[theme];
@@ -347,6 +359,7 @@ export class CitySceneEngine {
     this.interiorLot?.closeInterior();
     this.interiorLot = next;
     this.refreshGhosts();
+    this.christmas.markDirty(this.timer.getElapsed(), 0.2);
     if (!next) {
       const selected = this.selected === null ? null : this.lots.get(this.selected);
       if (selected) this.flyTo(selected);
@@ -416,6 +429,7 @@ export class CitySceneEngine {
     this.sparks.dispose();
     this.dust.dispose();
     this.xray.dispose();
+    this.christmas.dispose();
     this.hoverRing.geometry.dispose();
     this.scene.environment?.dispose();
     disposeModel(this.scene);
@@ -431,6 +445,8 @@ export class CitySceneEngine {
 
   private upsertPlot(plot: Plot, reason: 'created' | 'synced'): void {
     const now = Date.now();
+    // New buildings take a few seconds to rise; the lights wait for them.
+    this.christmas.markDirty(this.timer.getElapsed(), reason === 'created' ? 11 : 6);
     const existing = this.lots.get(plot.id);
     if (!existing) {
       const lot = this.addLot(plot, now);
@@ -636,6 +652,8 @@ export class CitySceneEngine {
     this.environment.setRadius(radius);
     this.environment.layoutClouds(radius);
     this.environment.apply(this.theme);
+    this.christmas.layout(cells, radius);
+    this.christmas.markDirty(this.timer.getElapsed());
     this.controls.maxDistance = radius * 4.2;
   }
 
@@ -663,6 +681,7 @@ export class CitySceneEngine {
     this.scene.environmentIntensity = theme.envIntensity;
     this.bloom.strength = theme.bloomStrength;
     this.bloom.enabled = theme.bloomStrength > 0.05;
+    this.christmas.applyTheme(theme);
     this.container.dataset['hud'] = theme.hud;
   }
 
@@ -720,6 +739,7 @@ export class CitySceneEngine {
     }
     this.terrain.update(elapsed);
     this.xray.update(elapsed);
+    this.christmas.update(elapsed, dt, !this.options.reducedMotion, this.lots.values());
     this.sparks.update(dt);
     this.dust.update(dt);
     this.updateHoverRing(elapsed);
