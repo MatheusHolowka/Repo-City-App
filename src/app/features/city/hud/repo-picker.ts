@@ -5,7 +5,6 @@ import { CityApiService } from '../data/city-api.service';
 import type { GithubRepoListItem } from '../data/city.models';
 import { CityStore } from '../data/city.store';
 import { CityUiState } from '../data/city-ui.state';
-import { BuildRepoForm } from './build-repo-form';
 import { matchesQuery, repoStatus, sortRepos, type RepoStatus } from './repo-status';
 
 const STATUS_LABEL: Record<Exclude<RepoStatus, 'buildable'>, string> = {
@@ -18,7 +17,7 @@ const STATUS_LABEL: Record<Exclude<RepoStatus, 'buildable'>, string> = {
 /** "Construir repositório": the user's real GitHub repositories, in a modal dialog. */
 @Component({
   selector: 'app-repo-picker',
-  imports: [DecimalPipe, BuildRepoForm],
+  imports: [DecimalPipe],
   template: `
     <dialog
       #dialog
@@ -179,12 +178,6 @@ const STATUS_LABEL: Record<Exclude<RepoStatus, 'buildable'>, string> = {
           }
         </div>
 
-        <details class="border-t border-ink/10 px-6 py-4 text-sm">
-          <summary class="cursor-pointer font-semibold">
-            Repositório de uma organização? Informe pelo nome
-          </summary>
-          <div class="mt-3"><app-build-repo-form (built)="close()" /></div>
-        </details>
       </div>
     </dialog>
   `,

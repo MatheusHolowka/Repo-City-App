@@ -1,11 +1,9 @@
-import { Component, inject, output } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { CityUiState } from '../data/city-ui.state';
-import { BuildRepoForm } from './build-repo-form';
 
 /** The very first visit: an empty island waiting for its first occupant. */
 @Component({
   selector: 'app-empty-city',
-  imports: [BuildRepoForm],
   template: `
     <section
       class="glass w-[min(28rem,calc(100vw-2rem))] rounded-3xl p-6"
@@ -26,10 +24,6 @@ import { BuildRepoForm } from './build-repo-form';
       >
         Escolher um dos meus repositórios
       </button>
-      <details class="mt-4 text-sm">
-        <summary class="cursor-pointer font-semibold">Ou informe pelo nome</summary>
-        <div class="mt-3"><app-build-repo-form (built)="built.emit($event)" /></div>
-      </details>
     </section>
   `,
   styles: `
@@ -41,5 +35,4 @@ import { BuildRepoForm } from './build-repo-form';
 })
 export class EmptyCity {
   protected readonly ui = inject(CityUiState);
-  readonly built = output<number>();
 }
