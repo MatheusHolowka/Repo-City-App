@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import type { CityEvent, Plot } from './city.models';
+import type { CityEvent, Plot, Ruin } from './city.models';
 import { CityStore, type SceneUpdate } from './city.store';
 
 function plot(id: number, overrides: Partial<Plot> = {}): Plot {
@@ -51,6 +51,17 @@ function plot(id: number, overrides: Partial<Plot> = {}): Plot {
   };
 }
 
+const ruin = (id: number, x = 0, y = 0): Ruin => ({
+  id,
+  fullName: 'ana/old-repo',
+  builderUsername: 'ana',
+  primaryLanguage: 'Go',
+  primaryLanguageColor: '#00ADD8',
+  tier: 'tiny_house',
+  grid: { x, y },
+  demolishedAt: '2026-12-14T12:00:00Z',
+});
+
 const activity = (id: number): CityEvent => ({
   id,
   plotId: 1,
@@ -95,9 +106,34 @@ describe('CityStore', () => {
   it('removes a demolished plot and clears its selection', () => {
     store.applyLocal({ kind: 'plot', reason: 'created', plot: plot(1) });
     store.select(1);
-    store.applyLocal({ kind: 'removed', plotId: 1 });
+    store.applyLocal({ kind: 'removed', plotId: 1, ruin: null });
     expect(store.plots()).toHaveLength(0);
     expect(store.selectedPlotId()).toBeNull();
+  });
+
+  it('marks the crater a demolition leaves, once', () => {
+    store.applyLocal({ kind: 'plot', reason: 'created', plot: plot(1) });
+    store.applyLocal({ kind: 'removed', plotId: 1, ruin: ruin(7) });
+    expect(store.ruins()).toEqual([ruin(7)]);
+    expect(updates.at(-1)).toEqual({ kind: 'removed', plotId: 1, ruin: ruin(7) });
+  });
+
+  it('marks the crater of its own demolition when the stream echoes it', () => {
+    store.applyLocal({ kind: 'plot', reason: 'created', plot: plot(1) });
+    store.applyLocal({ kind: 'removed', plotId: 1, ruin: null });
+    expect(store.ruins()).toEqual([]);
+    // The echo: the plot is gone already, only its crater is new.
+    store.applyLocal({ kind: 'removed', plotId: 1, ruin: ruin(7) });
+    expect(store.ruins()).toEqual([ruin(7)]);
+    expect(updates.at(-1)).toEqual({ kind: 'ruin', ruin: ruin(7) });
+  });
+
+  it('clears a crater when a new building goes up on it', () => {
+    store.applyLocal({ kind: 'plot', reason: 'created', plot: plot(1) });
+    store.applyLocal({ kind: 'removed', plotId: 1, ruin: ruin(7) });
+    store.applyLocal({ kind: 'removed', plotId: 9, ruin: ruin(8, 1, 0) });
+    store.applyLocal({ kind: 'plot', reason: 'created', plot: plot(2, { grid: { x: 0, y: 0 } }) });
+    expect(store.ruins()).toEqual([ruin(8, 1, 0)]);
   });
 
   it('keeps the feed newest first, without duplicates', () => {

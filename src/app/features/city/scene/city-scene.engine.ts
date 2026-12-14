@@ -28,8 +28,12 @@ import {
   type CityEvent,
   type CityTheme,
   type Plot,
+  type Ruin,
 } from '../data/city.models';
 import { islandRadius, plotCell } from './city-layout';
+import { RuinsLayer } from './ruins';
+import { playMeteor } from './meteor';
+import { playDroneDelivery, prHeadline, type DroneMessage } from './drone-delivery';
 import {
   Particles,
   balloon,
@@ -98,6 +102,9 @@ export class CitySceneEngine {
   private readonly label = hoverLabel();
   private readonly xray = new XrayLayer();
   private readonly christmas: ChristmasLayer;
+  private readonly ruins: RuinsLayer;
+  /** Meteors still falling, by cell: a crater waits for its impact. */
+  private readonly impacts = new Map<string, Promise<void>>();
   private xrayOn = false;
   private interiorLot: Lot | null = null;
   /** Pixels covered by a side panel on the right: the view centers on what is left. */
@@ -161,7 +168,8 @@ export class CitySceneEngine {
     this.hoverRing.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
     this.hoverRing.visible = false;
     this.christmas = new ChristmasLayer(this.materials);
-    this.scene.add(this.hoverRing, this.xray.root, this.christmas.root);
+    this.ruins = new RuinsLayer(this.materials, this.tweens);
+    this.scene.add(this.hoverRing, this.xray.root, this.christmas.root, this.ruins.root);
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
@@ -209,7 +217,8 @@ export class CitySceneEngine {
   // ---------------------------------------------------------------- public API
 
   /** A full picture of the city (first load or after a reconnect). */
-  setPlots(plots: readonly Plot[]): void {
+  setPlots(plots: readonly Plot[], ruins: readonly Ruin[] = []): void {
+    this.ruins.set(ruins);
     const first = !this.loadedOnce;
     this.loadedOnce = true;
     const now = Date.now();
@@ -320,10 +329,25 @@ export class CitySceneEngine {
       case 'removed': {
         const lot = this.lots.get(change.plotId);
         if (lot) this.removeLot(change.plotId, lot, true);
-        this.layoutTerrain(
-          [...this.lots.values()].map((l) => l.plot),
-          true,
-        );
+        if (change.ruin) {
+          this.addRuin(change.ruin);
+          return;
+        }
+        // The user's own demolition: its crater comes with the stream's echo.
+        // Wait for the impact and a moment more, so the block's roads don't
+        // vanish and come back in between.
+        const relayout = () => {
+          if (lot && this.ruins.has(lot.plot.grid)) return;
+          this.layoutTerrain(
+            [...this.lots.values()].map((l) => l.plot),
+            true,
+          );
+        };
+        const pending = lot ? this.impacts.get(`${lot.plot.grid.x},${lot.plot.grid.y}`) : undefined;
+        if (!pending) return relayout();
+        void pending
+          .then(() => this.tweens.run({ duration: 1.5, easing: ease.linear }, () => undefined).done)
+          .then(relayout);
         return;
       }
       case 'activity':
@@ -430,6 +454,7 @@ export class CitySceneEngine {
     this.dust.dispose();
     this.xray.dispose();
     this.christmas.dispose();
+    this.ruins.dispose();
     this.hoverRing.geometry.dispose();
     this.scene.environment?.dispose();
     disposeModel(this.scene);
@@ -445,6 +470,8 @@ export class CitySceneEngine {
 
   private upsertPlot(plot: Plot, reason: 'created' | 'synced'): void {
     const now = Date.now();
+    // A new building on a crater: the ruin sinks away as it goes up.
+    if (this.ruins.has(plot.grid)) this.ruins.remove(plot.grid);
     // New buildings take a few seconds to rise; the lights wait for them.
     this.christmas.markDirty(this.timer.getElapsed(), reason === 'created' ? 11 : 6);
     const existing = this.lots.get(plot.id);
@@ -517,13 +544,37 @@ export class CitySceneEngine {
           line: `+${count} commit${count === 1 ? '' : 's'} · "${truncate(message, 48)}"`,
           tone: 'commit',
         });
-        // An upgrade already plays its own construction.
-        if (!this.busy.has(lot.id)) {
-          const accent = accentFrom(lot.plot.primaryLanguageColor);
-          this.enqueue(lot.id, () =>
-            playConstruction(this.host, lot, { grow: false, accent, seconds: 3.2 }),
-          );
-        }
+        // A courier drone brings the news; the crew gets to work once it is
+        // over the roof (an upgrade already plays its own construction).
+        const accent = accentFrom(lot.plot.primaryLanguageColor);
+        const news: DroneMessage = {
+          tone: 'commit',
+          title: `+${count} commit${count === 1 ? '' : 's'}`,
+          subtitle: actor,
+        };
+        const build = !this.busy.has(lot.id);
+        this.enqueue(lot.id, async () => {
+          let arrived!: () => void;
+          const arrival = new Promise<void>((resolve) => (arrived = resolve));
+          await Promise.all([
+            playDroneDelivery(this.host, lot, {
+              accent,
+              message: news,
+              onArrive: arrived,
+              viewer: () => this.camera.position,
+            }),
+            build
+              ? arrival.then(() =>
+                  playConstruction(this.host, lot, {
+                    grow: false,
+                    accent,
+                    seconds: 3.2,
+                    drone: false,
+                  }),
+                )
+              : arrival,
+          ]);
+        });
         return;
       }
       case 'release_published': {
@@ -561,14 +612,30 @@ export class CitySceneEngine {
           tone: 'plot',
         });
         return;
-      case 'pr_activity':
+      case 'pr_activity': {
         this.showBalloon(lot, {
           avatarUrl: null,
           title: lot.plot.repoName,
           line: event.summary,
           tone: 'pr',
         });
+        const from = Number(event.metadata['from'] ?? 0);
+        const to = Number(event.metadata['to'] ?? 0);
+        const news: DroneMessage = {
+          tone: 'pr',
+          title: prHeadline(from, to),
+          subtitle: `${lot.plot.repoName} · ${to} em aberto`,
+        };
+        const accent = accentFrom(lot.plot.primaryLanguageColor);
+        this.enqueue(lot.id, () =>
+          playDroneDelivery(this.host, lot, {
+            accent,
+            message: news,
+            viewer: () => this.camera.position,
+          }),
+        );
         return;
+      }
     }
   }
 
@@ -618,22 +685,51 @@ export class CitySceneEngine {
       lot.dispose();
     };
     if (!animate || this.options.reducedMotion) return finish();
-    // Demolition: dust, then the building and the block sink away.
+    // Demolition: a meteor hits the lot, the building collapses into the
+    // dust and the block sinks away; a crater takes its place.
     const origin = lot.root.position;
-    this.dust.emit(new Vector3(origin.x, 1, origin.z), 80, {
-      color: ['#efe6d6', '#c7b89f', '#9c9286'],
-      speed: 3.2,
-      up: 1.4,
-      life: 2.2,
-      spread: 9,
+    const cell = `${lot.plot.grid.x},${lot.plot.grid.y}`;
+    const collapse = () => {
+      this.shake(0.55, 0.7);
+      this.dust.emit(new Vector3(origin.x, 1, origin.z), 80, {
+        color: ['#efe6d6', '#c7b89f', '#9c9286'],
+        speed: 3.2,
+        up: 1.4,
+        life: 2.2,
+        spread: 9,
+      });
+      void this.tweens
+        .run({ duration: 0.6, easing: ease.inCubic }, (k) => {
+          lot.building.scale.y = Math.max(0.001, 1 - k);
+          lot.props.scale.setScalar(Math.max(0.001, 1 - k));
+          lot.base.position.y = -0.8 * k;
+        })
+        .done.then(finish);
+    };
+    let landed!: () => void;
+    const impact = new Promise<void>((resolve) => (landed = resolve));
+    this.impacts.set(cell, impact);
+    void playMeteor(this.host, new Vector3(origin.x, PAD_TOP + 0.4, origin.z), () => {
+      collapse();
+      landed();
+    }).then(() => {
+      if (this.impacts.get(cell) === impact) this.impacts.delete(cell);
     });
+  }
+
+  /** The whole city trembles for a moment (a meteor hit). */
+  private shake(seconds: number, strength: number): void {
+    if (this.options.reducedMotion) return;
     void this.tweens
-      .run({ duration: 1.3, easing: ease.inCubic }, (k) => {
-        lot.building.scale.y = Math.max(0.001, 1 - k);
-        lot.props.scale.setScalar(Math.max(0.001, 1 - k));
-        lot.base.position.y = -0.8 * k;
+      .run({ duration: seconds, easing: ease.linear }, (k) => {
+        const amount = strength * (1 - k);
+        this.scene.position.set(
+          (Math.random() - 0.5) * amount,
+          (Math.random() - 0.5) * amount * 0.5,
+          (Math.random() - 0.5) * amount,
+        );
       })
-      .done.then(finish);
+      .done.then(() => this.scene.position.set(0, 0, 0));
   }
 
   private enqueue(plotId: number, job: () => Promise<void>): void {
@@ -645,8 +741,34 @@ export class CitySceneEngine {
     });
   }
 
+  /**
+   * Marks where a demolished plot stood, once its meteor (if still falling)
+   * has hit. Its block stays on the road grid.
+   */
+  addRuin(ruin: Ruin): void {
+    const pending = this.impacts.get(`${ruin.grid.x},${ruin.grid.y}`);
+    const place = () => {
+      // Built over in the meantime: nothing to mark.
+      if (
+        [...this.lots.values()].some(
+          (l) => l.plot.grid.x === ruin.grid.x && l.plot.grid.y === ruin.grid.y,
+        )
+      )
+        return;
+      this.ruins.add(ruin, !this.options.reducedMotion);
+      this.layoutTerrain(
+        [...this.lots.values()].map((l) => l.plot),
+        true,
+      );
+    };
+    if (pending) void pending.then(place);
+    else place();
+  }
+
   private layoutTerrain(plots: readonly Plot[], animate: boolean): void {
-    const cells = plots.map(plotCell);
+    const built = plots.map(plotCell);
+    const taken = new Set(built.map((c) => `${c.x},${c.y}`));
+    const cells = [...built, ...this.ruins.cells().filter((c) => !taken.has(`${c.x},${c.y}`))];
     const radius = islandRadius(cells);
     this.terrain.layout(cells, radius, { animate });
     this.environment.setRadius(radius);
@@ -740,6 +862,7 @@ export class CitySceneEngine {
     this.terrain.update(elapsed);
     this.xray.update(elapsed);
     this.christmas.update(elapsed, dt, !this.options.reducedMotion, this.lots.values());
+    this.ruins.update(elapsed, this.camera, !this.options.reducedMotion);
     this.sparks.update(dt);
     this.dust.update(dt);
     this.updateHoverRing(elapsed);

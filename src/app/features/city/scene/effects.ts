@@ -334,7 +334,8 @@ export interface SequenceHost {
 export async function playConstruction(
   host: SequenceHost,
   lot: { root: Object3D; building: Object3D; shape: BuildingShape },
-  options: { grow: boolean; accent: Color; seconds?: number },
+  /** `drone: false` leaves the delivery out (a courier drone already came). */
+  options: { grow: boolean; accent: Color; seconds?: number; drone?: boolean },
 ): Promise<void> {
   const { tweens, materials } = host;
   const shape = lot.shape;
@@ -357,6 +358,7 @@ export async function playConstruction(
   const jib = crane.getObjectByName('jib')!;
 
   const flying = drone(materials, options.accent);
+  flying.object.visible = options.drone ?? true;
   site.add(flying.object);
   const from = new Vector3(-40, topY + 26, 30);
   const to = new Vector3(shape.cx, topY + 2.6, shape.cz);
@@ -417,7 +419,7 @@ export async function playConstruction(
       flying.object.position.lerpVectors(from, to, k);
       flying.spin(k * 20);
     }).done;
-    if (!host.reducedMotion)
+    if (!host.reducedMotion && flying.object.visible)
       host.dust.emit(new Vector3(origin.x + to.x, to.y - 1.5, origin.z + to.z), 18, {
         color: '#e8dcc6',
         speed: 1.6,

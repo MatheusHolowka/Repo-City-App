@@ -4,13 +4,17 @@ import { Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { CityApiService } from './city-api.service';
-import type { Census, CityChange, CityEvent, CityTheme, Plot } from './city.models';
+import type { Census, CityChange, CityEvent, CityTheme, Plot, Ruin } from './city.models';
 
 export type ConnectionState = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'offline';
 export type OwnershipFilter = 'all' | 'mine';
 
 /** What the 3D scene must apply: a full picture (initial load, reconnect) or one live change. */
-export type SceneUpdate = { kind: 'snapshot'; plots: Plot[] } | CityChange;
+export type SceneUpdate =
+  | { kind: 'snapshot'; plots: Plot[]; ruins: Ruin[] }
+  | CityChange
+  /** Only a crater to mark: its building is already gone (the user demolished it here). */
+  | { kind: 'ruin'; ruin: Ruin };
 
 const FEED_SIZE = 300;
 const THEME_KEY = 'repocity.theme';
@@ -48,6 +52,8 @@ export class CityStore {
   readonly connection = signal<ConnectionState>('idle');
   readonly loaded = signal(false);
   readonly loadError = signal<string | null>(null);
+  /** Craters of demolished plots, one per cell at most. */
+  readonly ruins = signal<Ruin[]>([]);
   readonly theme = signal<CityTheme>(this.readTheme());
   /** Snow, string lights and snowmen, on top of any theme. */
   readonly christmas = signal<boolean>(this.readChristmas());
@@ -120,9 +126,14 @@ export class CityStore {
       const snapshot = await this.api.snapshot();
       this.plotMap.set(new Map(snapshot.plots.map((p) => [p.id, p])));
       this.census.set(snapshot.census);
+      this.ruins.set(snapshot.ruins ?? []);
       this.loadError.set(null);
       this.loaded.set(true);
-      this.sceneUpdates.next({ kind: 'snapshot', plots: snapshot.plots });
+      this.sceneUpdates.next({
+        kind: 'snapshot',
+        plots: snapshot.plots,
+        ruins: snapshot.ruins ?? [],
+      });
     } catch (error) {
       await this.handleFailure(error);
     }
@@ -153,8 +164,8 @@ export class CityStore {
       if (data) this.apply({ kind: 'plot', reason: data.reason, plot: data.plot });
     });
     source.addEventListener('plot_removed', (e) => {
-      const data = parse<{ plotId: number }>(e);
-      if (data) this.apply({ kind: 'removed', plotId: data.plotId });
+      const data = parse<{ plotId: number; ruin?: Ruin }>(e);
+      if (data) this.apply({ kind: 'removed', plotId: data.plotId, ruin: data.ruin ?? null });
     });
     source.addEventListener('activity', (e) => {
       const event = parse<CityEvent>(e);
@@ -181,10 +192,17 @@ export class CityStore {
           return;
         if (known && change.reason === 'created') return;
         this.plotMap.update((map) => new Map(map).set(change.plot.id, change.plot));
+        // Built over a crater: the ruin is gone.
+        this.ruins.update((ruins) => ruins.filter((r) => !sameCell(r.grid, change.plot.grid)));
         break;
       }
       case 'removed': {
-        if (!this.plotMap().has(change.plotId)) return;
+        if (change.ruin) this.addRuin(change.ruin);
+        // Already gone (the user's own demolition): the echo still brings its crater.
+        if (!this.plotMap().has(change.plotId)) {
+          if (change.ruin) this.sceneUpdates.next({ kind: 'ruin', ruin: change.ruin });
+          return;
+        }
         this.plotMap.update((map) => {
           const next = new Map(map);
           next.delete(change.plotId);
@@ -201,6 +219,10 @@ export class CityStore {
     }
     this.sceneUpdates.next(change);
     this.scheduleCensusRefresh();
+  }
+
+  private addRuin(ruin: Ruin): void {
+    this.ruins.update((ruins) => [...ruins.filter((r) => !sameCell(r.grid, ruin.grid)), ruin]);
   }
 
   private scheduleCensusRefresh(): void {
@@ -269,6 +291,9 @@ export class CityStore {
     return 'day';
   }
 }
+
+const sameCell = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+  a.x === b.x && a.y === b.y;
 
 function parse<T>(event: Event): T | null {
   try {

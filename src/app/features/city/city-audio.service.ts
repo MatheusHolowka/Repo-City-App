@@ -2,6 +2,7 @@ import { DOCUMENT, PLATFORM_ID, Service, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import type { CityTheme } from './data/city.models';
 import type { SceneUpdate } from './data/city.store';
+import { METEOR_FALL_SECONDS } from './scene/timings';
 
 export type CitySound = 'plot' | 'commit' | 'upgrade' | 'release' | 'pr' | 'demolish';
 
@@ -53,6 +54,9 @@ export class CityAudioService {
         return;
       case 'removed':
         return this.play('demolish');
+      case 'ruin':
+      case 'snapshot':
+        return;
       case 'activity': {
         const map = {
           commit_burst: 'commit',
@@ -101,10 +105,15 @@ export class CityAudioService {
         this.tone(440, t, 0.25, 'square', 0.04);
         this.tone(587.33, t + 0.14, 0.3, 'square', 0.04);
         return;
-      case 'demolish':
-        this.knock(t, 110, 0.9, 0.5);
-        this.knock(t + 0.12, 70, 1.2, 0.4);
+      case 'demolish': {
+        // The meteor: a falling whoosh, then the impact as it hits (in step with the scene).
+        this.whoosh(t, METEOR_FALL_SECONDS);
+        const hit = t + METEOR_FALL_SECONDS;
+        this.knock(hit, 110, 0.9, 0.55);
+        this.knock(hit + 0.08, 60, 1.6, 0.5);
+        this.knock(hit + 0.2, 45, 2.2, 0.35);
         return;
+      }
     }
   }
 
@@ -236,6 +245,26 @@ export class CityAudioService {
   }
 
   /** A filtered noise hit: hammer taps (high) or a thud (low). */
+  /** Noise through a band-pass sweeping down: something falling fast. */
+  private whoosh(at: number, duration: number): void {
+    if (!this.ctx || !this.master || !this.noise) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.2;
+    filter.frequency.setValueAtTime(3200, at);
+    filter.frequency.exponentialRampToValueAtTime(260, at + duration);
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, at);
+    env.gain.exponentialRampToValueAtTime(0.22, at + duration * 0.9);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + duration + 0.08);
+    src.connect(filter).connect(env).connect(this.master);
+    src.start(at, Math.random());
+    src.stop(at + duration + 0.1);
+  }
+
   private knock(at: number, freq: number, duration = 0.09, gain = 0.25): void {
     if (!this.ctx || !this.master || !this.noise) return;
     const src = this.ctx.createBufferSource();
