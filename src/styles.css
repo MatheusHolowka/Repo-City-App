@@ -1,3 +1,212 @@
-/* You can add global styles to this file, and also import other style files */
-
 @import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Instrument Serif', ui-serif, Georgia, serif;
+
+  /* Architectural model palette */
+  --color-paper: #eef1ec;
+  --color-ink: #17202b;
+  --color-ink-soft: #3d4a59;
+  --color-ink-muted: #56636f;
+  --color-moss: #5f7f4f;
+  --color-clay: #c8684a;
+  --color-brass: #b08a3e;
+  --color-night: #0d1328;
+
+  --ease-spring: cubic-bezier(0.22, 1.2, 0.36, 1);
+  --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background: var(--color-paper);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  :focus-visible {
+    outline: 2px solid #2f6fdf;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Translucent HUD surface: reads on bright and dark scenes alike. */
+  .glass {
+    background: color-mix(in oklab, white 72%, transparent);
+    border: 1px solid color-mix(in oklab, white 85%, transparent);
+    box-shadow:
+      0 1px 0 0 color-mix(in oklab, white 70%, transparent) inset,
+      0 12px 40px -12px rgb(15 23 42 / 0.28);
+    backdrop-filter: blur(18px) saturate(1.4);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    color: var(--color-ink);
+  }
+
+  [data-hud='dark'] .glass {
+    background: color-mix(in oklab, #0d1328 74%, transparent);
+    border-color: color-mix(in oklab, white 14%, transparent);
+    box-shadow:
+      0 1px 0 0 color-mix(in oklab, white 8%, transparent) inset,
+      0 12px 40px -12px rgb(0 0 0 / 0.6);
+    color: #eef2fb;
+  }
+
+  .sr-only-focusable:not(:focus):not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------------------------------------------------------------- 3D overlay
+   DOM placed over the canvas by Three's CSS2DRenderer (balloons, hover label). */
+.rc-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.rc-balloon {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: 19rem;
+  padding: 0.45rem 0.85rem 0.45rem 0.45rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.94);
+  color: #17202b;
+  font: 500 0.78rem/1.25 var(--font-sans);
+  box-shadow: 0 14px 34px -14px rgb(15 23 42 / 0.55);
+  white-space: nowrap;
+  translate: 0 calc(var(--rc-stack, 0) * -3.6rem);
+  animation:
+    rc-balloon-in 0.7s var(--ease-spring) both,
+    rc-balloon-float 3.2s ease-in-out 0.7s infinite;
+  position: relative;
+}
+
+.rc-balloon::after {
+  /* The string down to the building. */
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 1.5px;
+  height: 1.4rem;
+  background: linear-gradient(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0));
+}
+
+.rc-balloon img,
+.rc-balloon__icon {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  object-fit: cover;
+  box-shadow: 0 0 0 2px var(--rc-tone, #c8684a);
+}
+
+.rc-balloon__icon {
+  display: grid;
+  place-items: center;
+  background: var(--rc-tone, #c8684a);
+  color: #fff;
+  font-size: 1rem;
+}
+
+.rc-balloon div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rc-balloon strong {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rc-balloon span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #3d4a59;
+}
+
+.rc-balloon--commit {
+  --rc-tone: #c8684a;
+}
+.rc-balloon--release {
+  --rc-tone: #2f6fdf;
+}
+.rc-balloon--upgrade {
+  --rc-tone: #b08a3e;
+}
+.rc-balloon--plot {
+  --rc-tone: #5f7f4f;
+}
+.rc-balloon--pr {
+  --rc-tone: #d9a320;
+}
+
+.rc-balloon--leaving {
+  animation: rc-balloon-out 0.6s ease-in both;
+}
+
+@keyframes rc-balloon-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.6);
+  }
+}
+
+@keyframes rc-balloon-float {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes rc-balloon-out {
+  to {
+    opacity: 0;
+    transform: translateY(-24px) scale(0.9);
+  }
+}
+
+.rc-label {
+  display: flex;
+  flex-direction: column;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.7rem;
+  background: rgb(23 32 43 / 0.88);
+  color: #fff;
+  font: 500 0.72rem/1.3 var(--font-sans);
+  white-space: nowrap;
+}
+
+.rc-label strong {
+  font-size: 0.8rem;
+}
