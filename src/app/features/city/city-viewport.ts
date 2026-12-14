@@ -84,6 +84,10 @@ export class CityViewport {
       this.engine()?.setTheme(theme);
     });
     effect(() => {
+      const christmas = this.store.christmas();
+      this.engine()?.setChristmas(christmas);
+    });
+    effect(() => {
       const selected = this.store.selectedPlotId();
       this.engine()?.select(selected);
     });

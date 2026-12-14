@@ -59,6 +59,31 @@ const CONNECTION_LABEL = {
       <button
         type="button"
         class="glass grid size-10 place-items-center rounded-full"
+        [class.christmas-on]="store.christmas()"
+        [attr.aria-pressed]="store.christmas()"
+        [attr.aria-label]="
+          store.christmas() ? 'Tirar a decoração de Natal' : 'Colocar a decoração de Natal'
+        "
+        [title]="
+          store.christmas() ? 'Natal: neve, luzinhas e bonecos de neve' : 'Decoração de Natal'
+        "
+        (click)="store.setChristmas(!store.christmas())"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          class="size-5 fill-none stroke-current stroke-2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 2.5 13 4.6l2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3L8.7 4.9l2.3-.3Z" />
+          <path d="M12 8.5 7.5 14h2.5L6 19h12l-4-5h2.5Z" />
+          <path d="M12 19v2.5" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="glass grid size-10 place-items-center rounded-full"
         [attr.aria-pressed]="!audio.muted()"
         [attr.aria-label]="audio.muted() ? 'Ligar o som da cidade' : 'Desligar o som da cidade'"
         [title]="audio.muted() ? 'Som desligado' : 'Som ligado'"
@@ -140,6 +165,11 @@ const CONNECTION_LABEL = {
     </div>
   `,
   styles: `
+    .christmas-on {
+      background: #1f6b3a;
+      color: #ffffff;
+      border-color: #ffd86b;
+    }
     :host-context([data-hud='dark']) .brand-accent {
       color: #ff9b7a;
     }

@@ -20,7 +20,7 @@ const FOLIAGE = ['#5f8f4e', '#6e9f59', '#4f7d45', '#7aa862', '#8a9f4e'];
 const BLOSSOM = ['#e9a6b8', '#f2c77b', '#e6e1f5'];
 
 /** The radius wobble that makes the island look natural, not a perfect disc. */
-function shoreline(angle: number): number {
+export function shoreline(angle: number): number {
   return (
     1 +
     0.045 * Math.sin(angle * 3 + 0.6) +
@@ -120,6 +120,11 @@ export class Terrain {
       this.marker.scale.setScalar(1 + pulse * 0.12);
       this.marker.material.opacity = 0.35 + pulse * 0.45;
     }
+  }
+
+  /** Christmas: the island's grass under a layer of snow. */
+  setSnow(on: boolean): void {
+    this.grass.color.set(on ? '#eaf0f4' : GRASS[0]);
   }
 
   dispose(): void {

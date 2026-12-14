@@ -18,6 +18,7 @@ import { vitalityOf } from '../scene/vitality';
 import { interiorPlan } from '../scene/interior-plan';
 import { CityUiState } from '../data/city-ui.state';
 import { EVENT_META, avatar, compactNumber, relativeTime } from './format';
+import { LanguageBadge, languageIcon, luminance } from './language-badge';
 
 const VITALITY = {
   hot: { label: 'Ativo', hint: 'commits nos últimos 7 dias', dot: 'bg-emerald-500' },
@@ -31,7 +32,7 @@ const VITALITY = {
  */
 @Component({
   selector: 'app-inspector',
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, LanguageBadge],
   host: { '(keydown.escape)': 'close()' },
   template: `
     @let p = plot();
@@ -67,16 +68,6 @@ const VITALITY = {
               <span class="size-2 rounded-full" [class]="vitality().dot" aria-hidden="true"></span>
               {{ vitality().label }}
             </span>
-            @if (p.primaryLanguage) {
-              <span class="inline-flex items-center gap-1">
-                <span
-                  class="size-2.5 rounded-full"
-                  [style.background]="p.primaryLanguageColor ?? '#8b949e'"
-                  aria-hidden="true"
-                ></span>
-                {{ p.primaryLanguage }}
-              </span>
-            }
             <span>de {{ p.owner.username }}{{ p.isMine ? ' (você)' : '' }}</span>
           </p>
         </div>
@@ -93,50 +84,72 @@ const VITALITY = {
       </header>
 
       <div class="mt-4 flex-1 space-y-5 overflow-y-auto px-5 pb-5">
-        @if (p.description) {
-          <p class="text-sm leading-relaxed opacity-90">{{ p.description }}</p>
-        }
-
-        <!-- Inside view -->
-        <section aria-labelledby="inside-title">
-          <button
-            type="button"
-            class="flex w-full items-center justify-center gap-2 rounded-xl border border-black/15 px-3 py-2.5 text-sm font-semibold transition hover:bg-black/5 inside-button"
-            [attr.aria-pressed]="inside()"
-            (click)="ui.toggleInterior(p.id)"
-          >
+        <!-- The main technology: its badge, and its logo behind the card -->
+        <div class="tech-card relative isolate overflow-hidden rounded-2xl p-4">
+          @if (languageLogo(); as logo) {
             <svg
               viewBox="0 0 24 24"
-              class="size-4 fill-none stroke-current stroke-2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
+              class="pointer-events-none absolute -top-5 -right-6 -z-10 size-40 rotate-[-12deg] opacity-[0.13]"
+              [style.fill]="watermarkColor()"
               aria-hidden="true"
             >
-              <path d="M3 10.5 12 4l9 6.5V20H3z" />
-              <path d="M9 20v-6h6v6" />
+              <path [attr.d]="logo.path" />
             </svg>
-            {{ inside() ? 'Ver por fora' : 'Ver por dentro' }}
-          </button>
-          <p class="mt-1.5 text-center text-xs opacity-80">
-            Dica: clique de novo no prédio para entrar ou sair.
-          </p>
-          @if (inside()) {
-            <h3 id="inside-title" class="mt-4 text-xs font-bold tracking-wide uppercase opacity-80">
-              Lá dentro
-            </h3>
-            <p class="mt-1 text-xs opacity-85">{{ floorsText() }}</p>
-            <ul class="mt-2 space-y-1.5 text-sm">
-              @for (fact of insidePlan().facts; track fact.label) {
-                <li>
-                  <strong class="font-semibold">{{ fact.label }}</strong>
-                  <span class="block text-xs opacity-80">{{ fact.source }}</span>
-                </li>
-              }
-            </ul>
-          } @else {
-            <h3 id="inside-title" class="sr-only">Interior</h3>
           }
-        </section>
+          @if (p.primaryLanguage) {
+            <p class="mb-3">
+              <span class="sr-only">Linguagem principal: </span>
+              <app-language-badge [language]="p.primaryLanguage" [color]="p.primaryLanguageColor" />
+            </p>
+          }
+          @if (p.description) {
+            <p class="text-sm leading-relaxed opacity-90">{{ p.description }}</p>
+          }
+
+          <!-- Inside view -->
+          <section class="mt-4" aria-labelledby="inside-title">
+            <button
+              type="button"
+              class="flex w-full items-center justify-center gap-2 rounded-xl border border-black/15 px-3 py-2.5 text-sm font-semibold transition hover:bg-black/5 inside-button"
+              [attr.aria-pressed]="inside()"
+              (click)="ui.toggleInterior(p.id)"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                class="size-4 fill-none stroke-current stroke-2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 10.5 12 4l9 6.5V20H3z" />
+                <path d="M9 20v-6h6v6" />
+              </svg>
+              {{ inside() ? 'Ver por fora' : 'Ver por dentro' }}
+            </button>
+            <p class="mt-1.5 text-center text-xs opacity-80">
+              Dica: clique de novo no prédio para entrar ou sair.
+            </p>
+            @if (inside()) {
+              <h3
+                id="inside-title"
+                class="mt-4 text-xs font-bold tracking-wide uppercase opacity-80"
+              >
+                Lá dentro
+              </h3>
+              <p class="mt-1 text-xs opacity-85">{{ floorsText() }}</p>
+              <ul class="mt-2 space-y-1.5 text-sm">
+                @for (fact of insidePlan().facts; track fact.label) {
+                  <li>
+                    <strong class="font-semibold">{{ fact.label }}</strong>
+                    <span class="block text-xs opacity-80">{{ fact.source }}</span>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <h3 id="inside-title" class="sr-only">Interior</h3>
+            }
+          </section>
+        </div>
 
         <!-- Score and progress -->
         <section aria-labelledby="score-title">
@@ -379,6 +392,14 @@ const VITALITY = {
     :host-context([data-hud='dark']) .weight-bar {
       background: #eef2fb;
     }
+    .tech-card {
+      background: rgb(255 255 255 / 0.38);
+      box-shadow: inset 0 0 0 1px rgb(23 32 43 / 0.08);
+    }
+    :host-context([data-hud='dark']) .tech-card {
+      background: rgb(255 255 255 / 0.05);
+      box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+    }
     :host-context([data-hud='dark']) .inside-button {
       border-color: rgb(255 255 255 / 0.25);
     }
@@ -431,6 +452,12 @@ export class Inspector {
     return `${floors.length === 1 ? '1 andar' : `${floors.length} andares`}: ${floors.map((f) => f.label).join(' · ')}`;
   });
   protected readonly ownerAvatar = computed(() => avatar(this.plot().owner.avatarUrl, 80));
+  protected readonly languageLogo = computed(() => languageIcon(this.plot().primaryLanguage));
+  /** The logo in its brand color; a near-black brand follows the text color, to show on dark glass. */
+  protected readonly watermarkColor = computed(() => {
+    const logo = this.languageLogo();
+    return logo && luminance(`#${logo.hex}`) > 0.04 ? `#${logo.hex}` : 'currentColor';
+  });
   protected readonly metrics = computed(() => {
     const m = this.plot().metrics;
     return [
